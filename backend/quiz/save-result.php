@@ -1,94 +1,39 @@
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
+require __DIR__ . '/../lib.php';
 
-$data = json_decode(file_get_contents('php://input'), true);
+$data = read_post_body();
 
-if (
-    !isset($data['score']) ||
-    !isset($data['total']) ||
-    !isset($data['percentage']) ||
-    !isset($data['time'])
-) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Invalid input data'
-    ]);
-    exit;
+foreach (['score', 'total', 'time'] as $field) {
+    // 0 is a valid score and a valid time, so check the type, not empty().
+    if (!isset($data[$field]) || !is_int($data[$field]) || $data[$field] < 0) {
+        respond(false, ucfirst($field) . ' must be a non-negative whole number', [], 422);
+    }
 }
 
 $score = $data['score'];
 $total = $data['total'];
-$percentage = $data['percentage'];
 $time = $data['time'];
 
-if (
-    empty($score) ||
-    empty($total) ||
-    empty($percentage) ||
-    empty($time)
-) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Score, total, and percentage cannot be empty'
-    ]);
-    exit;
+if ($total === 0) {
+    respond(false, 'Total must be a positive number', [], 422);
 }
 
-if (!is_numeric($score) || $score < 0) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Score must be a non-negative number'
-    ]);
-    exit;
-}
-
-if (!is_numeric($total) || $total <= 0) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Total must be a positive number'
-    ]);
-    exit;
-}
-
-if (!is_numeric($percentage) || $percentage < 0 || $percentage > 100) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Percentage must be a number between 0 and 100'
-    ]);
-    exit;
-}
-
-if (!is_numeric($time) || $time < 0) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Time must be a non-negative number'
-    ]);
-    exit;
-}
-
-$file = '../data/quiz_result.json';
-$allResults = [];
-
-if (file_exists($file) && filesize($file) > 0) {
-    $allResults = json_decode(file_get_contents($file), true);
+if ($score > $total) {
+    respond(false, 'Score cannot be greater than the total', [], 422);
 }
 
 $result = [
     'score' => $score,
     'total' => $total,
-    'percentage' => $percentage,
+    // Worked out here so it always matches score and total.
+    'percentage' => (int) round($score / $total * 100),
     'time' => $time,
-    'timestamp' => date('Y-m-d H:i:s')
+    'timestamp' => date('Y-m-d H:i:s'),
 ];
 
-$allResults[] = $result;
+$results = read_list(RESULTS_FILE);
+$results[] = $result;
+write_list(RESULTS_FILE, $results);
 
-file_put_contents($file, json_encode($allResults, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-
-echo json_encode([
-    'success' => true,
-    'message' => 'Quiz result saved successfully',
-    'result' => $result
-]);
-exit;
+respond(true, 'Quiz result saved successfully', ['result' => $result]);

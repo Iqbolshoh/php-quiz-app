@@ -1,10 +1,5 @@
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
+require __DIR__ . '/../lib.php';
 
-
-// if(){
-
-// }
-
-echo file_get_contents('../data/questions.json');
+echo json_encode(read_list(QUESTIONS_FILE), JSON_UNESCAPED_UNICODE);

@@ -7,6 +7,9 @@
     <title>PHP Quiz App · Question Manager</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./css/styles.css">
 </head>
 
@@ -28,7 +31,8 @@
                 <h2 class="h4 mb-0">Add New Question</h2>
             </div>
             <div class="card-body">
-                <form id="add-quiz">
+                <form id="add-quiz" novalidate>
+                    <div class="alert alert-danger d-none" id="add-error" role="alert"></div>
                     <div class="mb-4">
                         <label for="quiz-text" class="form-label">Question</label>
                         <textarea class="form-control" id="quiz-text" name="quiz"
@@ -75,6 +79,16 @@
         </div>
     </div>
 
+    <!-- Success toast -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div id="success-toast" class="toast align-items-center text-bg-success border-0" role="status" aria-live="polite" aria-atomic="true">
+            <div class="d-flex">
+                <div class="toast-body"><i class="fas fa-check-circle me-2"></i><span id="success-toast-text"></span></div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+        </div>
+    </div>
+
     <!-- Edit Modal -->
     <div class="modal fade" id="edit-modal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg">
@@ -84,7 +98,8 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <form id="edit-quiz-form">
+                    <form id="edit-quiz-form" novalidate>
+                        <div class="alert alert-danger d-none" id="edit-error" role="alert"></div>
                         <input type="hidden" id="edit-quiz-id">
                         <div class="mb-4">
                             <label for="edit-quiz-text" class="form-label">Question</label>
@@ -131,7 +146,42 @@
         const editAddOptionButton = document.querySelector('#edit-add-option');
         const editQuizText = document.querySelector('#edit-quiz-text');
         const editQuizId = document.querySelector('#edit-quiz-id');
+        const addError = document.querySelector('#add-error');
+        const editError = document.querySelector('#edit-error');
+        const successToast = new bootstrap.Toast(document.getElementById('success-toast'), { delay: 2500 });
         let questions = [];
+
+        // Show or hide the inline error box of a form
+        const showError = (box, message) => {
+            box.textContent = message;
+            box.classList.toggle('d-none', !message);
+        };
+
+        const showSuccess = (message) => {
+            document.querySelector('#success-toast-text').textContent = message;
+            successToast.show();
+        };
+
+        // Read the question text, options and the correct answer from a form.
+        // Returns an error message string or the question data.
+        const collectQuestion = (questionText, container) => {
+            const options = [];
+            let answer = null;
+
+            container.querySelectorAll('.option-group').forEach(group => {
+                const value = group.querySelector('input[type="text"]').value.trim();
+                if (!value) return;
+                options.push(value);
+                if (group.querySelector('input[type="radio"]').checked) answer = value;
+            });
+
+            if (!questionText) return 'Please enter the question text.';
+            if (options.length < 2) return 'Please fill in at least 2 options.';
+            if (new Set(options).size !== options.length) return 'Options must be different from each other.';
+            if (answer === null) return 'Please mark the correct answer (click the circle next to a filled option).';
+
+            return { quiz: questionText, options, answer };
+        };
 
         // Update option numbers and placeholders
         const updateOptionNumbers = (container) => {
@@ -160,6 +210,7 @@
 
             const label = document.createElement('label');
             label.className = 'radio-label';
+            label.title = 'Mark as the correct answer';
 
             const input = document.createElement('input');
             input.type = 'text';
@@ -171,12 +222,13 @@
             removeBtn.type = 'button';
             removeBtn.className = 'btn btn-sm btn-danger remove-btn';
             removeBtn.innerHTML = '<i class="fas fa-times"></i>';
+            removeBtn.setAttribute('aria-label', 'Remove option');
             removeBtn.addEventListener('click', () => {
                 if (container.querySelectorAll('.option-group').length > 2) {
                     optionGroup.remove();
                     updateOptionNumbers(container);
                 } else {
-                    alert('You must have at least 2 options!');
+                    showError(container === editOptionsContainer ? editError : addError, 'A question needs at least 2 options.');
                 }
             });
 
@@ -214,29 +266,32 @@
                         quizItem.className = 'list-group-item quiz-item';
                         quizItem.dataset.id = quiz.id;
 
-                        let optionsHtml = '';
+                        // Question text and options are user input: set them as text, never as HTML
+                        const questionEl = document.createElement('div');
+                        questionEl.className = 'quiz-question';
+                        questionEl.textContent = quiz.quiz;
+
+                        const optionsEl = document.createElement('div');
+                        optionsEl.className = 'quiz-options';
                         quiz.options.forEach(option => {
-                            const isCorrect = option === quiz.answer;
-                            optionsHtml += `
-                                <div class="quiz-option ${isCorrect ? 'correct-option' : ''}">
-                                    ${option}
-                                </div>
-                            `;
+                            const optionEl = document.createElement('div');
+                            optionEl.className = 'quiz-option' + (option === quiz.answer ? ' correct-option' : '');
+                            optionEl.textContent = option;
+                            optionsEl.appendChild(optionEl);
                         });
 
-                        quizItem.innerHTML = `
-                            <div class="quiz-question">${quiz.quiz}</div>
-                            <div class="quiz-options">${optionsHtml}</div>
-                            <div class="quiz-actions mt-3">
-                                <button class="btn btn-warning edit-btn" data-id="${quiz.id}">
-                                    <i class="fas fa-edit"></i> Edit
-                                </button>
-                                <button class="btn btn-danger delete-btn" data-id="${quiz.id}">
-                                    <i class="fas fa-trash"></i> Delete
-                                </button>
-                            </div>
+                        const actions = document.createElement('div');
+                        actions.className = 'quiz-actions mt-3';
+                        actions.innerHTML = `
+                            <button class="btn btn-warning edit-btn" data-id="${Number(quiz.id)}">
+                                <i class="fas fa-edit"></i> Edit
+                            </button>
+                            <button class="btn btn-danger delete-btn" data-id="${Number(quiz.id)}">
+                                <i class="fas fa-trash"></i> Delete
+                            </button>
                         `;
 
+                        quizItem.append(questionEl, optionsEl, actions);
                         quizItemsContainer.appendChild(quizItem);
                     });
 
@@ -267,6 +322,7 @@
             editQuizId.value = quiz.id;
             editQuizText.value = quiz.quiz;
             editOptionsContainer.innerHTML = '';
+            showError(editError, '');
 
             quiz.options.forEach(option => {
                 const isCorrect = option === quiz.answer;
@@ -288,6 +344,7 @@
                     .then(data => {
                         if (data.success) {
                             renderQuizItems();
+                            showSuccess('Question deleted.');
                         } else {
                             alert('Error: ' + (data.message || 'Failed to delete question'));
                         }
@@ -299,124 +356,62 @@
             }
         };
 
-        // Save new quiz
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-
-            const formData = new FormData(form);
-            const optionInputs = optionsContainer.querySelectorAll('.option-group input[type="text"]');
-            const radioInputs = optionsContainer.querySelectorAll('.option-group input[type="radio"]');
-            const question = formData.get('quiz').trim();
-
-            const options = [];
-            let answer = '';
-            let hasCorrectAnswer = false;
-
-            optionInputs.forEach((input, index) => {
-                const value = input.value.trim();
-                if (value) {
-                    options.push(value);
-                    if (radioInputs[index].checked) {
-                        answer = value;
-                        hasCorrectAnswer = true;
-                    }
-                }
-            });
-
-            if (!hasCorrectAnswer) {
-                alert('Please select the correct answer!');
-                return;
-            }
-
-            if (options.length < 2) {
-                alert('Please add at least 2 options!');
-                return;
-            }
-
-            const newQuiz = {
-                id: Date.now(),
-                quiz: question,
-                options: options,
-                answer: answer
-            };
-
-            fetch('backend/quiz/add.php', {
+        // Send a question to the API and handle the answer
+        const sendQuestion = (url, payload, errorBox, onSuccess) => {
+            fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newQuiz)
+                body: JSON.stringify(payload)
             })
                 .then(res => res.json())
                 .then(data => {
                     if (data.success) {
+                        showError(errorBox, '');
+                        onSuccess();
                         renderQuizItems();
-                        form.reset();
-                        optionsContainer.innerHTML = '';
-                        createOption(optionsContainer, '', true); // First option checked by default
-                        createOption(optionsContainer);
                     } else {
-                        alert('Error: ' + (data.message || 'Failed to add question'));
+                        showError(errorBox, data.message || 'Could not save the question.');
                     }
                 })
                 .catch(err => {
-                    console.error('Error adding quiz:', err);
-                    alert('An error occurred while adding the question');
+                    console.error('Error saving quiz:', err);
+                    showError(errorBox, 'Could not reach the server. Please try again.');
                 });
+        };
+
+        // Save new quiz
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            const question = collectQuestion(document.querySelector('#quiz-text').value.trim(), optionsContainer);
+            if (typeof question === 'string') {
+                showError(addError, question);
+                return;
+            }
+
+            sendQuestion('backend/quiz/add.php', { id: Date.now(), ...question }, addError, () => {
+                form.reset();
+                optionsContainer.innerHTML = '';
+                createOption(optionsContainer, '', true); // First option checked by default
+                createOption(optionsContainer);
+                showSuccess('Question added.');
+            });
         });
 
         // Update existing quiz
         editForm.addEventListener('submit', (e) => {
             e.preventDefault();
 
-            const id = parseInt(editQuizId.value);
-            const question = editQuizText.value.trim();
-            const optionInputs = editOptionsContainer.querySelectorAll('.option-group input[type="text"]');
-            const radioInputs = editOptionsContainer.querySelectorAll('.option-group input[type="radio"]');
+            const question = collectQuestion(editQuizText.value.trim(), editOptionsContainer);
+            if (typeof question === 'string') {
+                showError(editError, question);
+                return;
+            }
 
-            const options = [];
-            let answer = '';
-            let hasCorrectAnswer = false;
-
-            optionInputs.forEach((input, index) => {
-                const value = input.value.trim();
-                if (value) {
-                    options.push(value);
-                    if (radioInputs[index].checked) {
-                        answer = value;
-                        hasCorrectAnswer = true;
-                    }
-                }
+            sendQuestion('backend/quiz/edit.php', { id: parseInt(editQuizId.value, 10), ...question }, editError, () => {
+                editModal.hide();
+                showSuccess('Question updated.');
             });
-
-            if (!hasCorrectAnswer) {
-                alert('Please select the correct answer!');
-                return;
-            }
-
-            if (options.length < 2) {
-                alert('Please add at least 2 options!');
-                return;
-            }
-
-            const updatedQuiz = { id, quiz: question, options, answer };
-
-            fetch('backend/quiz/edit.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(updatedQuiz)
-            })
-                .then(res => res.json())
-                .then(data => {
-                    if (data.success) {
-                        editModal.hide();
-                        renderQuizItems();
-                    } else {
-                        alert('Error: ' + (data.message || 'Failed to update question'));
-                    }
-                })
-                .catch(err => {
-                    console.error('Error updating quiz:', err);
-                    alert('An error occurred while updating the question');
-                });
         });
 
         // Initialize
