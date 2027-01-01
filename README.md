@@ -32,7 +32,9 @@ The management page (`index.html`) adds, edits and deletes questions through a t
 - 🔀 **Shuffled questions and options** on every attempt.
 - ⏱️ **Timer** that counts up from `00:00`.
 - 📊 **Progress bar** that fills as you answer.
-- 🏆 **Result window** with the score, the percentage, the time taken and a short message (🎉 80 %+, 👍 60 %+, 💪 below).
+- 🏆 **Result window** with the score, the percentage, the time taken and a short message (🎉 80 %+, 👍 60 %+, 💪 below) — a score of 0 counts too.
+- ❔ **Unanswered check** — asks before you submit with questions left blank.
+- 📭 **Empty state** with a link to the manager when there are no questions yet.
 - 🔁 **Try again** reloads and reshuffles the quiz.
 - 💾 **Saved results** — every attempt is stored with a timestamp in `backend/data/quiz_result.json`.
 
@@ -43,7 +45,10 @@ The management page (`index.html`) adds, edits and deletes questions through a t
 - ✏️ **Edit** a question, its options and the correct answer in a Bootstrap modal.
 - 🗑️ **Delete** a question after a confirmation.
 - 🔢 **Question counter** badge next to the list.
-- 🧪 **Server-side checks** — empty fields, fewer than two options or a non-numeric id are rejected with a JSON error message.
+- 💬 **Clear feedback** — form errors appear above the form, and a green toast confirms every add, update and delete.
+- 🧪 **Server-side checks** — empty text, fewer than two options, duplicate options, an answer that is not one of the options or a duplicate id are rejected with a JSON error message.
+- 🛡️ **Safe output** — questions and options are shown as plain text, so HTML in them is never run.
+- 🔒 **File locking** when the JSON files are written.
 - 📱 **Responsive** layout for phones.
 
 ## 📸 Screenshots
@@ -54,7 +59,11 @@ The management page (`index.html`) adds, edits and deletes questions through a t
 | :---: | :---: |
 | ![Quiz](./screenshots/quiz.webp) | ![Answered](./screenshots/quiz-answered.webp) |
 
-<p align="center"><b>Result</b><br><img src="./screenshots/quiz-result.webp" alt="Quiz result" width="70%"></p>
+| Result | Score of 0 |
+| :---: | :---: |
+| ![Quiz result](./screenshots/quiz-result.webp) | ![Zero score](./screenshots/quiz-result-zero.webp) |
+
+<p align="center"><b>No questions yet</b><br><img src="./screenshots/quiz-empty.webp" alt="Empty quiz" width="70%"></p>
 
 ### 🛠️ Question management
 
@@ -64,7 +73,8 @@ The management page (`index.html`) adds, edits and deletes questions through a t
 | **Question added** | **Edit modal** |
 | ![Question added](./screenshots/admin-added.webp) | ![Edit](./screenshots/admin-edit.webp) |
 
-<p align="center"><b>Question updated</b><br><img src="./screenshots/admin-updated.webp" alt="Question updated" width="49%"></p>
+| **Question updated** | **Form error** |
+| ![Question updated](./screenshots/admin-updated.webp) | ![Form error](./screenshots/admin-add-error.webp) |
 
 ### 📱 Mobile
 
@@ -77,7 +87,7 @@ The management page (`index.html`) adds, edits and deletes questions through a t
 1. 🌐 Open the home page — this is the question manager.
 2. ✍️ Type a question, fill in the options, click the circle next to the correct one and press **Save Question**. **Add Option** adds more rows, the red ✕ removes one.
 3. ✏️ Use **Edit** or **Delete** on any question in the list.
-4. ▶️ Press **Start Quiz**, pick an answer for each question and press **Submit Quiz** to see your result.
+4. ▶️ Press **Start Quiz**, pick an answer for each question and press **Submit Quiz** to see your result. **Manage questions** takes you back.
 
 > ⚠️ The management page has no login, and `backend/data/questions.json` (which the quiz reads) contains the correct answers. Run it locally or put it behind authentication before you publish it.
 
@@ -107,7 +117,7 @@ On Apache or Nginx, copy the folder into your web root. The web server user need
 
 ## 🔌 API
 
-All endpoints live in `backend/quiz/`, take and return JSON, and answer with `{"success": false, "message": "..."}` on bad input.
+All endpoints live in `backend/quiz/` and share `backend/lib.php`. They take and return JSON, the write endpoints accept only `POST`, and bad input gets `{"success": false, "message": "..."}` with a 4xx status.
 
 | Endpoint | Method | Body | Does |
 | --- | --- | --- | --- |
@@ -115,7 +125,7 @@ All endpoints live in `backend/quiz/`, take and return JSON, and answer with `{"
 | `add.php` | POST | `{id, quiz, options[], answer}` | Adds a question |
 | `edit.php` | POST | `{id, quiz, options[], answer}` | Updates a question by id |
 | `delete.php` | POST | `{id}` | Deletes a question by id |
-| `save-result.php` | POST | `{score, total, percentage, time}` | Appends a quiz result with a timestamp |
+| `save-result.php` | POST | `{score, total, time}` | Appends a quiz result; the percentage and timestamp are added by the server |
 
 ## 🗂 Structure
 
@@ -127,6 +137,7 @@ php-quiz-app/
 │   ├── styles.css           # Manager styles
 │   └── quiz.css             # Quiz styles
 ├── backend/
+│   ├── lib.php              # Shared helpers: JSON responses, file read/write with a lock, validation
 │   ├── quiz/
 │   │   ├── get.php          # List questions
 │   │   ├── add.php          # Add a question
@@ -156,7 +167,7 @@ php-quiz-app/
 Contributions are welcome! A few ideas:
 
 - 🔐 a login for the question manager;
-- 🔒 scoring on the server so the answers stay private;
+- 🔒 scoring on the server so the answers stay private (today `get.php` sends the answers to the browser);
 - 📈 a page that lists the saved results;
 - 🗂️ several quizzes or categories;
 - ⏳ an optional time limit.

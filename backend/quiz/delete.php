@@ -1,51 +1,23 @@
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
+require __DIR__ . '/../lib.php';
 
-$data = json_decode(file_get_contents('php://input'), true);
+$data = read_post_body();
 
-if (!isset($data['id'])) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Invalid input data'
-    ]);
-    exit;
+if (!isset($data['id']) || !valid_id($data['id'])) {
+    respond(false, 'ID must be a positive number', [], 422);
 }
 
-$id = $data['id'];
+$id = (int) $data['id'];
+$questions = read_list(QUESTIONS_FILE);
 
-if (empty($id) || !is_numeric($id) || $id <= 0) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'ID must be a positive number'
-    ]);
-    exit;
-}
+foreach ($questions as $key => $existing) {
+    if ((int) ($existing['id'] ?? 0) === $id) {
+        unset($questions[$key]);
+        write_list(QUESTIONS_FILE, $questions);
 
-$allQuestion = [];
-$file = '../data/questions.json';
-
-if (file_exists($file)) {
-    $allQuestion = json_decode(file_get_contents($file), true);
-}
-
-foreach ($allQuestion as $key => $question) {
-    if ($question['id'] == $id) {
-        unset($allQuestion[$key]);
-
-        $allQuestion = array_values($allQuestion);
-
-        file_put_contents($file, json_encode($allQuestion, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-        echo json_encode([
-            'success' => true,
-            'message' => 'Question deleted successfully'
-        ]);
-        exit;
+        respond(true, 'Question deleted successfully');
     }
 }
 
-echo json_encode([
-    'success' => false,
-    'message' => 'Question not found'
-]);
-exit;
+respond(false, 'Question not found', [], 404);

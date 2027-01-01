@@ -9,11 +9,15 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./css/quiz.css">
 </head>
 
 <body>
     <div class="quiz-container">
+        <a href="index.html" class="back-link"><i class="fas fa-arrow-left me-1"></i>Manage questions</a>
         <div class="quiz-header">
             <h1><i class="fas fa-question-circle me-2"></i>Interactive Quiz</h1>
             <div class="timer">
@@ -68,57 +72,80 @@
         function loadQuiz() {
             startTimer();
             quizForm.innerHTML = '';
+            questions = [];
+            document.getElementById('quiz-progress').style.width = '0%';
 
             fetch('backend/quiz/get.php')
                 .then(res => res.json())
                 .then(response => {
-                    questions = shuffleArray(response);
+                    questions = shuffleArray(Array.isArray(response) ? response : []);
 
-                    // Update progress bar
-                    document.getElementById('quiz-progress').style.width = '0%';
+                    if (questions.length === 0) {
+                        clearInterval(timerInterval);
+                        quizForm.innerHTML = `
+                            <div class="empty-state">
+                                <i class="fas fa-inbox"></i>
+                                <p>There are no questions yet.</p>
+                                <a href="index.html" class="submit-btn d-inline-block text-decoration-none px-4">
+                                    <i class="fas fa-plus me-2"></i>Add questions
+                                </a>
+                            </div>`;
+                        return;
+                    }
 
                     questions.forEach((question, index) => {
                         const questionDiv = document.createElement('div');
                         questionDiv.className = 'question-card';
-                        questionDiv.innerHTML = `
-                            <h2><span class="badge bg-primary me-2">${index + 1}</span>${question.quiz}</h2>
-                        `;
 
-                        let options = shuffleArray(question.options);
-                        options.forEach(option => {
+                        // Question text and options are user input: set them as text, never as HTML
+                        const title = document.createElement('h2');
+                        const badge = document.createElement('span');
+                        badge.className = 'badge bg-primary me-2';
+                        badge.textContent = index + 1;
+                        title.append(badge, document.createTextNode(question.quiz));
+                        questionDiv.appendChild(title);
+
+                        shuffleArray([...question.options]).forEach(option => {
                             const optionDiv = document.createElement('div');
                             optionDiv.className = 'option-label';
 
                             const optionLabel = document.createElement('label');
                             optionLabel.style.width = '100%';
                             optionLabel.style.cursor = 'pointer';
-                            optionLabel.innerHTML = `
-                                <input type="radio" name="${question.id}" value="${option}" class="me-2">
-                                ${option}
-                            `;
 
+                            const radio = document.createElement('input');
+                            radio.type = 'radio';
+                            radio.name = `q-${question.id}`;
+                            radio.value = option;
+                            radio.className = 'me-2';
+
+                            optionLabel.append(radio, document.createTextNode(option));
                             optionDiv.appendChild(optionLabel);
                             questionDiv.appendChild(optionDiv);
                         });
 
                         quizForm.appendChild(questionDiv);
                     });
-                })
-                .finally(() => {
+
                     const submitDiv = document.createElement('div');
                     submitDiv.className = 'd-grid mt-4';
-
-                    const submitButton = document.createElement('button');
-                    submitButton.className = 'submit-btn';
-                    submitButton.type = 'submit';
-                    submitButton.innerHTML = '<i class="fas fa-paper-plane me-2"></i>Submit Quiz';
-
-                    submitDiv.appendChild(submitButton);
+                    submitDiv.innerHTML = '<button class="submit-btn" type="submit"><i class="fas fa-paper-plane me-2"></i>Submit Quiz</button>';
                     quizForm.appendChild(submitDiv);
+                })
+                .catch(err => {
+                    console.error('Error loading quiz:', err);
+                    clearInterval(timerInterval);
+                    quizForm.innerHTML = '<div class="alert alert-danger">Could not load the questions. Please refresh the page.</div>';
                 });
         }
 
-        function showResult(score, total) {
+        // Which option is picked for a question, or null
+        function pickedAnswer(question) {
+            const checked = quizForm.querySelector(`input[name="q-${question.id}"]:checked`);
+            return checked ? checked.value : null;
+        }
+
+        function showResult(score, total, saveError = '') {
             clearInterval(timerInterval);
 
             const percentage = Math.round((score / total) * 100);
@@ -145,11 +172,18 @@
                     <div class="score-display">${score}/${total}</div>
                     <p>That's ${percentage}% correct!</p>
                     <p>Time taken: ${document.getElementById('time').textContent}</p>
+                    <p class="save-note text-danger small d-none"></p>
                     <button class="close-btn" onclick="this.closest('.result-modal').remove(); loadQuiz();">
                         <i class="fas fa-redo me-2"></i>Try Again
                     </button>
                 </div>
             `;
+
+            if (saveError) {
+                const note = resultModal.querySelector('.save-note');
+                note.textContent = 'The result was not saved: ' + saveError;
+                note.classList.remove('d-none');
+            }
 
             document.body.appendChild(resultModal);
         }
@@ -158,54 +192,30 @@
 
         quizForm.addEventListener('submit', (e) => {
             e.preventDefault();
-            let formData = new FormData(quizForm);
-            let answers = {};
-            formData.forEach((value, key) => {
-                answers[key] = value;
-            });
+            if (questions.length === 0) return;
 
-            let answersCount = 0;
-            questions.forEach(question => {
-                if (answers[question.id] === question.answer) {
-                    answersCount++;
-                }
-            });
+            const unanswered = questions.filter(question => pickedAnswer(question) === null).length;
+            if (unanswered > 0 && !confirm(`You have ${unanswered} unanswered question(s). Submit anyway?`)) {
+                return;
+            }
 
-            const percentage = Math.round((answersCount / questions.length) * 100)
-
-            let data = {
-                score: answersCount,
-                total: questions.length,
-                percentage: percentage,
-                time: timeElapsed
-            };
+            const score = questions.filter(question => pickedAnswer(question) === question.answer).length;
+            const total = questions.length;
 
             fetch('backend/quiz/save-result.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data)
+                body: JSON.stringify({ score, total, time: timeElapsed })
             })
                 .then(res => res.json())
-                .then(response => {
-                    if (response.success) {
-                        showResult(answersCount, questions.length);
-                    } else {
-                        alert('Error : ', response.message);
-                    }
-                });
+                .then(response => showResult(score, total, response.success ? '' : (response.message || 'unknown error')))
+                .catch(() => showResult(score, total, 'could not reach the server'));
         });
 
         // Update progress as user answers questions
         quizForm.addEventListener('change', () => {
-            let answeredCount = 0;
-            questions.forEach(question => {
-                if (quizForm.elements[question.id].value) {
-                    answeredCount++;
-                }
-            });
-
-            const progress = (answeredCount / questions.length) * 100;
-            document.getElementById('quiz-progress').style.width = `${progress}%`;
+            const answeredCount = questions.filter(question => pickedAnswer(question) !== null).length;
+            document.getElementById('quiz-progress').style.width = `${(answeredCount / questions.length) * 100}%`;
         });
     </script>
 </body>

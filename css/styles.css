@@ -325,4 +325,19 @@ input[type="radio"]:checked+.radio-label::after {
         width: 100%;
         justify-content: center;
     }
+
+    /* Keep the small remove button small so the option input gets the width */
+    .option-group {
+        gap: 0.6rem;
+        padding: 0.6rem;
+    }
+
+    .option-group .remove-btn {
+        width: auto;
+        flex-shrink: 0;
+    }
+
+    .option-group .form-control {
+        min-width: 0;
+    }
 }
